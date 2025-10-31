@@ -37,3 +37,21 @@ class CPU:
     def fetch(self):
         instr = self.mem.load_word(self.pc)
         return instr
+
+    def run(self, max_steps=200):
+        for step in range(max_steps):
+            instr = self.fetch()
+            opcode = instr & 0x7F
+            rd = (instr >> 7) & 0x1F
+            funct3 = (instr >> 12) & 0x7
+            rs1 = (instr >> 15) & 0x1F
+            rs2 = (instr >> 20) & 0x1F
+            funct7 = (instr >> 25) & 0x7F
+
+            next_pc = self.pc + 4
+
+            def sign_extend(value, bits):
+                sign = 1 << (bits - 1)
+                return (value & (sign - 1)) - (value & sign)
+
+

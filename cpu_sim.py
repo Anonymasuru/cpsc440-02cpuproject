@@ -74,6 +74,83 @@ class CPU:
                         self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> (self.regs[rs2] & 0x1F)
                     elif funct7 == 0x20:
                         self.regs[rd] = (self.regs[rs1] >> (self.regs[rs2] & 0x1F)) & 0xFFFFFFFF
+            
+            # ==== I-type ====
+            elif opcode == 0x13:  # ADDI,ANDI,ORI,XORI,SLLI,SRLI,SRAI
+                imm = sign_extend(instr >> 20, 12)
+                if funct3 == 0x0:  # ADDI
+                    self.regs[rd] = (self.regs[rs1] + imm) & 0xFFFFFFFF
+                elif funct3 == 0x7:  # ANDI
+                    self.regs[rd] = self.regs[rs1] & imm
+                elif funct3 == 0x6:  # ORI
+                    self.regs[rd] = self.regs[rs1] | imm
+                elif funct3 == 0x4:  # XORI
+                    self.regs[rd] = self.regs[rs1] ^ imm
+                elif funct3 == 0x1:  # SLLI
+                    shamt = (instr >> 20) & 0x1F
+                    self.regs[rd] = (self.regs[rs1] << shamt) & 0xFFFFFFFF
+                elif funct3 == 0x5:  # SRLI/SRAI
+                    shamt = (instr >> 20) & 0x1F
+                    if funct7 == 0x00:
+                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> shamt
+                    elif funct7 == 0x20:
+                        self.regs[rd] = (self.regs[rs1] >> shamt) & 0xFFFFFFFF
+
+            elif opcode == 0x03:  # LW
+                imm = sign_extend(instr >> 20, 12)
+                addr = (self.regs[rs1] + imm) & 0xFFFFFFFF
+                self.regs[rd] = self.mem.load_word(addr)
+
+            elif opcode == 0x23:  # SW
+                imm = ((instr >> 25) << 5) | ((instr >> 7) & 0x1F)
+                imm = sign_extend(imm, 12)
+                addr = (self.regs[rs1] + imm) & 0xFFFFFFFF
+                self.mem.store_word(addr, self.regs[rs2])
+
+            elif opcode == 0x63:  # BEQ, BNE
+                imm = ((instr >> 31) << 12) | (((instr >> 7) & 1) << 11) | (((instr >> 25) & 0x3F) << 5) | (((instr >> 8) & 0xF) << 1)
+                imm = sign_extend(imm, 13)
+                if funct3 == 0x0 and self.regs[rs1] == self.regs[rs2]:  # BEQ
+                    next_pc = self.pc + imm
+                elif funct3 == 0x1 and self.regs[rs1] != self.regs[rs2]:  # BNE
+                    next_pc = self.pc + imm
+
+            elif opcode == 0x37:  # LUI
+                imm = instr & 0xFFFFF000
+                self.regs[rd] = imm
+
+            elif opcode == 0x17:  # AUIPC
+                imm = instr & 0xFFFFF000
+                self.regs[rd] = (self.pc + imm) & 0xFFFFFFFF
+
+            elif opcode == 0x6F:  # JAL
+                imm = ((instr >> 31) << 20) | (((instr >> 12) & 0xFF) << 12) | (((instr >> 20) & 1) << 11) | (((instr >> 21) & 0x3FF) << 1)
+                imm = sign_extend(imm, 21)
+                self.regs[rd] = self.pc + 4
+                next_pc = (self.pc + imm) & 0xFFFFFFFF
+                if rd == 0 and imm == 0:
+                    print("HALT detected (JAL x0, 0).")
+                    break
+
+            elif opcode == 0x67:  # JALR
+                imm = sign_extend(instr >> 20, 12)
+                self.regs[rd] = self.pc + 4
+                next_pc = (self.regs[rs1] + imm) & 0xFFFFFFFE
+
+            else:
+                raise NotImplementedError(f"Unsupported opcode: {opcode:07b}")
+
+            self.pc = next_pc
+            self.regs[0] = 0  # x0 is always 0
+
+        print("Program halted.")
+        self.dump_registers()
+
+    def dump_registers(self):
+        print("\n==== Register Dump ====")
+        for i in range(0, 32, 4):
+            row = ' '.join([f"x{j:02}={self.regs[j]:08X}" for j in range(i, i+4)])
+            print(row)
 
 
 

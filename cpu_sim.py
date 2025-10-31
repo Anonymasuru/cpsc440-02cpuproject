@@ -53,5 +53,27 @@ class CPU:
             def sign_extend(value, bits):
                 sign = 1 << (bits - 1)
                 return (value & (sign - 1)) - (value & sign)
+            
+            # ==== R-type ====
+            if opcode == 0x33:  # ADD,SUB,AND,OR,XOR,SLL,SRL,SRA
+                if funct3 == 0x0:
+                    if funct7 == 0x00:
+                        self.regs[rd] = (self.regs[rs1] + self.regs[rs2]) & 0xFFFFFFFF
+                    elif funct7 == 0x20:
+                        self.regs[rd] = (self.regs[rs1] - self.regs[rs2]) & 0xFFFFFFFF
+                elif funct3 == 0x7:
+                    self.regs[rd] = self.regs[rs1] & self.regs[rs2]
+                elif funct3 == 0x6:
+                    self.regs[rd] = self.regs[rs1] | self.regs[rs2]
+                elif funct3 == 0x4:
+                    self.regs[rd] = self.regs[rs1] ^ self.regs[rs2]
+                elif funct3 == 0x1:
+                    self.regs[rd] = (self.regs[rs1] << (self.regs[rs2] & 0x1F)) & 0xFFFFFFFF
+                elif funct3 == 0x5:
+                    if funct7 == 0x00:
+                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> (self.regs[rs2] & 0x1F)
+                    elif funct7 == 0x20:
+                        self.regs[rd] = (self.regs[rs1] >> (self.regs[rs2] & 0x1F)) & 0xFFFFFFFF
+
 
 

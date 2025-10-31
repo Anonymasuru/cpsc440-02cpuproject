@@ -152,5 +152,10 @@ class CPU:
             row = ' '.join([f"x{j:02}={self.regs[j]:08X}" for j in range(i, i+4)])
             print(row)
 
-
+if __name__ == "__main__":
+    with open("test_base.hex") as f:
+        lines = f.readlines()
+    cpu = CPU()
+    cpu.load_prog_hex(lines)
+    cpu.run()
 

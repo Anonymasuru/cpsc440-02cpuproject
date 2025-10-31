@@ -23,3 +23,17 @@ class Memory:
             val = int(line, 16)
             self.store_word(addr, val)
             addr += 4
+
+class CPU:
+    def __init__(self):
+        self.regs = [0] * 32
+        self.pc = 0
+        self.mem = Memory()
+
+    def load_prog_hex(self, lines, base_addr=0):
+        self.mem.load_prog_hex(lines, base_addr)
+        self.pc = base_addr
+
+    def fetch(self):
+        instr = self.mem.load_word(self.pc)
+        return instr

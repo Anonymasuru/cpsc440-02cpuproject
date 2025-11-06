@@ -1,6 +1,6 @@
+# cpu_sim.py
 import arithmetic_logic_unit as alu
-from arithmetic_logic_unit import init_bitvector_from_int, encoded_twos_complement, decoded_twos_complement
-
+import encodeer_decorder_module as encdec  # your encoder/decoder helper file
 XLEN = 32
 
 class Memory:
@@ -8,11 +8,11 @@ class Memory:
         self.mem = bytearray(size)
 
     def load_word(self, addr):
-        word = int.from_bytes(self.mem[addr:addr+4], "little")
-        return word
+        # little-endian 32-bit load
+        return int.from_bytes(self.mem[addr:addr+4], "little")
 
     def store_word(self, addr, value):
-        self.mem[addr:addr+4] = value.to_bytes(4, "little", signed=False)
+        self.mem[addr:addr+4] = (value & 0xFFFFFFFF).to_bytes(4, "little", signed=False)
 
     def load_prog_hex(self, lines, base_addr=0):
         addr = base_addr
@@ -20,7 +20,11 @@ class Memory:
             line = line.strip()
             if not line:
                 continue
-            val = int(line, 16)
+            # Accept both forms: 0x... or plain hex
+            if line.startswith("0x") or line.startswith("0X"):
+                val = int(line, 16)
+            else:
+                val = int(line, 16)
             self.store_word(addr, val)
             addr += 4
 
@@ -35,10 +39,13 @@ class CPU:
         self.pc = base_addr
 
     def fetch(self):
-        instr = self.mem.load_word(self.pc)
-        return instr
+        return self.mem.load_word(self.pc)
 
-    def run(self, max_steps=200):
+    def run(self, max_steps=1000):
+        def sign_extend(value, bits):
+            sign = 1 << (bits - 1)
+            return (value & (sign - 1)) - (value & sign)
+
         for step in range(max_steps):
             instr = self.fetch()
             opcode = instr & 0x7F
@@ -48,36 +55,39 @@ class CPU:
             rs2 = (instr >> 20) & 0x1F
             funct7 = (instr >> 25) & 0x7F
 
-            next_pc = self.pc + 4
+            next_pc = (self.pc + 4) & 0xFFFFFFFF
 
-            def sign_extend(value, bits):
-                sign = 1 << (bits - 1)
-                return (value & (sign - 1)) - (value & sign)
-            
-            # ==== R-type ====
-            if opcode == 0x33:  # ADD,SUB,AND,OR,XOR,SLL,SRL,SRA
+            # ---- R-type (0x33) ----
+            if opcode == 0x33:
                 if funct3 == 0x0:
                     if funct7 == 0x00:
+                        # ADD
                         self.regs[rd] = (self.regs[rs1] + self.regs[rs2]) & 0xFFFFFFFF
                     elif funct7 == 0x20:
+                        # SUB
                         self.regs[rd] = (self.regs[rs1] - self.regs[rs2]) & 0xFFFFFFFF
-                elif funct3 == 0x7:
+                elif funct3 == 0x7:  # AND
                     self.regs[rd] = self.regs[rs1] & self.regs[rs2]
-                elif funct3 == 0x6:
+                elif funct3 == 0x6:  # OR
                     self.regs[rd] = self.regs[rs1] | self.regs[rs2]
-                elif funct3 == 0x4:
+                elif funct3 == 0x4:  # XOR
                     self.regs[rd] = self.regs[rs1] ^ self.regs[rs2]
-                elif funct3 == 0x1:
-                    self.regs[rd] = (self.regs[rs1] << (self.regs[rs2] & 0x1F)) & 0xFFFFFFFF
+                elif funct3 == 0x1:  # SLL
+                    sh = self.regs[rs2] & 0x1F
+                    self.regs[rd] = (self.regs[rs1] << sh) & 0xFFFFFFFF
                 elif funct3 == 0x5:
+                    sh = self.regs[rs2] & 0x1F
                     if funct7 == 0x00:
-                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> (self.regs[rs2] & 0x1F)
+                        # SRL logical
+                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> sh
                     elif funct7 == 0x20:
-                        self.regs[rd] = (self.regs[rs1] >> (self.regs[rs2] & 0x1F)) & 0xFFFFFFFF
-            
-            # ==== I-type ====
-            elif opcode == 0x13:  # ADDI,ANDI,ORI,XORI,SLLI,SRLI,SRAI
-                imm = sign_extend(instr >> 20, 12)
+                        # SRA arithmetic
+                        self.regs[rd] = (self.regs[rs1] >> sh) & 0xFFFFFFFF
+
+            # ---- I-type (0x13) arithmetic immediate ----
+            elif opcode == 0x13:
+                imm12 = (instr >> 20) & 0xFFF
+                imm = sign_extend(imm12, 12)
                 if funct3 == 0x0:  # ADDI
                     self.regs[rd] = (self.regs[rs1] + imm) & 0xFFFFFFFF
                 elif funct3 == 0x7:  # ANDI
@@ -86,64 +96,88 @@ class CPU:
                     self.regs[rd] = self.regs[rs1] | imm
                 elif funct3 == 0x4:  # XORI
                     self.regs[rd] = self.regs[rs1] ^ imm
-                elif funct3 == 0x1:  # SLLI
-                    shamt = (instr >> 20) & 0x1F
-                    self.regs[rd] = (self.regs[rs1] << shamt) & 0xFFFFFFFF
-                elif funct3 == 0x5:  # SRLI/SRAI
-                    shamt = (instr >> 20) & 0x1F
+                elif funct3 == 0x1:  # SLLI (shamt in imm[4:0])
+                    sh = imm12 & 0x1F
+                    self.regs[rd] = (self.regs[rs1] << sh) & 0xFFFFFFFF
+                elif funct3 == 0x5:
+                    sh = imm12 & 0x1F
                     if funct7 == 0x00:
-                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> shamt
+                        self.regs[rd] = (self.regs[rs1] % (1 << 32)) >> sh
                     elif funct7 == 0x20:
-                        self.regs[rd] = (self.regs[rs1] >> shamt) & 0xFFFFFFFF
+                        self.regs[rd] = (self.regs[rs1] >> sh) & 0xFFFFFFFF
 
-            elif opcode == 0x03:  # LW
-                imm = sign_extend(instr >> 20, 12)
+            # ---- I-type loads (0x03) LW ----
+            elif opcode == 0x03:
+                imm12 = (instr >> 20) & 0xFFF
+                imm = sign_extend(imm12, 12)
                 addr = (self.regs[rs1] + imm) & 0xFFFFFFFF
                 self.regs[rd] = self.mem.load_word(addr)
 
-            elif opcode == 0x23:  # SW
-                imm = ((instr >> 25) << 5) | ((instr >> 7) & 0x1F)
+            # ---- S-type store (0x23) SW ----
+            elif opcode == 0x23:
+                imm11_5 = (instr >> 25) & 0x7F
+                imm4_0 = (instr >> 7) & 0x1F
+                imm = (imm11_5 << 5) | imm4_0
                 imm = sign_extend(imm, 12)
                 addr = (self.regs[rs1] + imm) & 0xFFFFFFFF
                 self.mem.store_word(addr, self.regs[rs2])
 
-            elif opcode == 0x63:  # BEQ, BNE
-                imm = ((instr >> 31) << 12) | (((instr >> 7) & 1) << 11) | (((instr >> 25) & 0x3F) << 5) | (((instr >> 8) & 0xF) << 1)
+            # ---- B-type branch (0x63) ----
+            elif opcode == 0x63:
+                # imm[12|10:5|4:1|11] packed across instr bits
+                imm12 = (instr >> 31) & 0x1
+                imm10_5 = (instr >> 25) & 0x3F
+                imm4_1 = (instr >> 8) & 0xF
+                imm11 = (instr >> 7) & 0x1
+                imm = (imm12 << 12) | (imm11 << 11) | (imm10_5 << 5) | (imm4_1 << 1)
                 imm = sign_extend(imm, 13)
                 if funct3 == 0x0 and self.regs[rs1] == self.regs[rs2]:  # BEQ
-                    next_pc = self.pc + imm
+                    next_pc = (self.pc + imm) & 0xFFFFFFFF
                 elif funct3 == 0x1 and self.regs[rs1] != self.regs[rs2]:  # BNE
-                    next_pc = self.pc + imm
+                    next_pc = (self.pc + imm) & 0xFFFFFFFF
 
-            elif opcode == 0x37:  # LUI
+            # ---- U-type LUI (0x37) ----
+            elif opcode == 0x37:
                 imm = instr & 0xFFFFF000
-                self.regs[rd] = imm
+                self.regs[rd] = imm & 0xFFFFFFFF
 
-            elif opcode == 0x17:  # AUIPC
+            # ---- U-type AUIPC (0x17) ----
+            elif opcode == 0x17:
                 imm = instr & 0xFFFFF000
                 self.regs[rd] = (self.pc + imm) & 0xFFFFFFFF
 
-            elif opcode == 0x6F:  # JAL
-                imm = ((instr >> 31) << 20) | (((instr >> 12) & 0xFF) << 12) | (((instr >> 20) & 1) << 11) | (((instr >> 21) & 0x3FF) << 1)
+            # ---- J-type JAL (0x6F) ----
+            elif opcode == 0x6F:
+                # imm[20|10:1|11|19:12]
+                imm20 = (instr >> 31) & 0x1
+                imm10_1 = (instr >> 21) & 0x3FF
+                imm11 = (instr >> 20) & 0x1
+                imm19_12 = (instr >> 12) & 0xFF
+                imm = (imm20 << 20) | (imm19_12 << 12) | (imm11 << 11) | (imm10_1 << 1)
                 imm = sign_extend(imm, 21)
-                self.regs[rd] = self.pc + 4
+                self.regs[rd] = (self.pc + 4) & 0xFFFFFFFF
                 next_pc = (self.pc + imm) & 0xFFFFFFFF
+                # HALT convention used by this sim: JAL x0, 0
                 if rd == 0 and imm == 0:
-                    print("HALT detected (JAL x0, 0).")
+                    print("HALT detected (JAL x0, 0). Stopping.")
                     break
 
-            elif opcode == 0x67:  # JALR
-                imm = sign_extend(instr >> 20, 12)
-                self.regs[rd] = self.pc + 4
-                next_pc = (self.regs[rs1] + imm) & 0xFFFFFFFE
+            # ---- I-type JALR (0x67) ----
+            elif opcode == 0x67:
+                imm12 = (instr >> 20) & 0xFFF
+                imm = sign_extend(imm12, 12)
+                tmp = (self.regs[rs1] + imm) & 0xFFFFFFFF
+                self.regs[rd] = (self.pc + 4) & 0xFFFFFFFF
+                next_pc = tmp & 0xFFFFFFFE
 
             else:
                 raise NotImplementedError(f"Unsupported opcode: {opcode:07b}")
 
-            self.pc = next_pc
-            self.regs[0] = 0  # x0 is always 0
+            # Update PC and register x0
+            self.pc = next_pc & 0xFFFFFFFF
+            self.regs[0] = 0
 
-        print("Program halted.")
+        print("Program halted (or reached step limit).")
         self.dump_registers()
 
     def dump_registers(self):
@@ -153,9 +187,13 @@ class CPU:
             print(row)
 
 if __name__ == "__main__":
-    with open("test_base.hex") as f:
-        lines = f.readlines()
+    # default filename test_base.hex in current directory
+    try:
+        with open("test_base.hex") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        print("test_base.hex not found in current directory.")
+        raise
     cpu = CPU()
     cpu.load_prog_hex(lines)
     cpu.run()
-

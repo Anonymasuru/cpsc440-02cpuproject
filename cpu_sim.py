@@ -1,6 +1,6 @@
 # cpu_sim.py
 import arithmetic_logic_unit as alu
-import encodeer_decorder_module as encdec  # your encoder/decoder helper file
+import encoder_decorder_module as encdec  # your encoder/decoder helper file
 XLEN = 32
 
 class Memory:

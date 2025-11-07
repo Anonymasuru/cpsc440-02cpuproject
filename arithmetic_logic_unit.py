@@ -1,5 +1,9 @@
+import cpu_sim as cpu
+import f_register as fr
+import utils as ut
+import bitops as bop
 # We're going to need to build this from the ground up.
-XLEN = 32
+XLEN = cpu.XLEN
 # These operators appear to go through the entire array and produce results based on their logic criteria
 
 # if both inputs are on
@@ -34,36 +38,8 @@ def twos_complement(a):
     inverted = []
     for bit in a:
         inverted.append(NOT(bit))
-    one = init_bitvector_one()
+    one = bop.init_bitvector_one()
     result, _ = ADD(inverted, one)
-    return result
-
-def bits_to_str(bits):
-    XLEN = len(bits)
-    chunks = [''.join(str(b) for b in bits[i:i+8]) for i in range(0, XLEN, 8)]
-    return '_'.join(chunks)
-
-def str_to_bits(bitstr):
-    # Remove underscores and convert each character to int
-    return [int(c) for c in bitstr.replace('_', '')]
-
-def init_bitvector():
-    bitvector = [0 for _ in range(XLEN)] 
-    return bitvector
-
-def init_bitvector_one():
-    bitvector = init_bitvector()
-    bitvector[-1] = 1
-    return bitvector
-
-def inc_one(bits):
-    inc = init_bitvector_one()
-    result, _ = ADD(bits, inc)
-    return result
-
-def dec_one(bits):
-    dec = init_bitvector_one()
-    result, _ = SUB(bits, dec)
     return result
 
 def compare_bitvectors_gt(a, b):
@@ -129,7 +105,7 @@ def full_adder(a, b, carry_in):
 #==============
 
 def ADD(rs1, rs2):
-    result = init_bitvector()
+    result = bop.init_bitvector()
     carry = 0
     for i in range(31, -1, -1): # In the event we ever switch off of 32bit, this needs to be adjusted.
         sum_bit, carry = full_adder(rs1[i], rs2[i], carry)
@@ -155,7 +131,7 @@ def SUB(rs1, rs2):
 #===========
 
 def MUL(rs1, rs2):
-    accumulator = init_bitvector()
+    accumulator = bop.init_bitvector()
     multiplicand = rs1[:]
     multiplier = rs2[:]
     overflow = 0 
@@ -179,9 +155,9 @@ def MUL(rs1, rs2):
 
         #trace code here
         print("Step:", step)
-        print("  Accumulator:", bits_to_str(accumulator))
-        print("  Multiplier: ", bits_to_str(multiplier))
-        print("  Multiplicand:", bits_to_str(multiplicand))
+        print("  Accumulator:", bop.bits_to_str(accumulator))
+        print("  Multiplier: ", bop.bits_to_str(multiplier))
+        print("  Multiplicand:", bop.bits_to_str(multiplicand))
 
         step = step + 1 # illegal but strictly for tracing, not necessary otherwise
 
@@ -198,8 +174,8 @@ def DIV(rs1, rs2):
     dividend = twos_complement(rs1) if neg_dividend else rs1[:]
     divisor = twos_complement(rs2) if neg_divisor else rs2[:]
     # init quotient and remainder
-    quotient = init_bitvector()
-    remainder = init_bitvector()
+    quotient = bop.init_bitvector()
+    remainder = bop.init_bitvector()
     for i in range(XLEN):
         # Shift remainder left, bring in next dividend bit
         remainder = SLL(remainder, 1)
@@ -225,15 +201,11 @@ def DIV(rs1, rs2):
 #IEE-754 OPERATIONS
 #==================
 
-def unpack_32(bits):
-    sign = [bits[0]]       
-    exp = bits[1:9] 
-    frac = bits[9:]
-    return sign, exp, frac
-
 def pack_32(sign, exp, frac):
-    bits = sign + exp + frac
-    return bits
+    return fr.pack_32(sign, exp, frac)
+
+def unpack_32(bits):
+    return fr.unpack_32(bits)
 
 def init_bitvector_max_exp():
     return [1,1,1,1,1,1,1,0]  # 254
@@ -250,7 +222,7 @@ def normalize(mant, exp):
     # Overflow: MSB > 1 (extra leading bit)
     if mant[0] == 1 and len(mant) > 1:
         mant = SRL(mant, 1)
-        exp = inc_one(exp)
+        exp = bop.inc_one(exp)
         # Check if exponent overflowed
         if compare_bitvectors_gt(exp, init_bitvector_max_exp()):  # 255 for 8-bit
             overflow = 1
@@ -258,7 +230,7 @@ def normalize(mant, exp):
     # Underflow: first bit is 0 (after subtraction)
     while mant[0] == 0:
         mant = SLL(mant, 1)
-        exp = dec_one(exp)
+        exp = bop.dec_one(exp)
         # Check if exponent reached zero
         if compare_bitvectors_gt(init_bitvector_zero_exp(), exp) == 1:
             underflow = 1
@@ -278,7 +250,7 @@ def round_mantissa(mant):
 
     # Determine if we need to increment mantissa
     if round_bit == 1 and OR(sticky_bit, mant[fraction_len-1]) == 1:
-        mant = inc_one(mant[:fraction_len+1]) + mant[fraction_len+1:]  # increment upper part
+        mant = bop.inc_one(mant[:fraction_len+1]) + mant[fraction_len+1:]  # increment upper part
     else:
         mant = mant[:fraction_len+1]  # truncate extra bits
 
@@ -303,10 +275,10 @@ def fadd_32(a, b):
     # Step 3: Align exponents
     while compare_bitvectors_gt(exp_b, exp_a):
         mant_a = SRL(mant_a, 1)
-        exp_a = inc_one(exp_a)
+        exp_a = bop.inc_one(exp_a)
     while compare_bitvectors_gt(exp_a, exp_b):
         mant_b = SRL(mant_b, 1)
-        exp_b = inc_one(exp_b)
+        exp_b = bop.inc_one(exp_b)
 
     # Step 4: Add or subtract mantissas depending on signs
     if sign_a == sign_b:
@@ -391,7 +363,8 @@ def fmul_32(a, b):
         overflow = 1
 
     # Step 6: Exponent addition with bias subtraction
-    bias = init_bitvector_from_int(127)  # bias for single-precision. We need to encode 127 into a bitvector somehow (encode_twos_complement). Should we do this by calling the function from CPU_sim?
+    bias = bop.str_to_bits(ut.encoded_twos_complement(127)["bin"])
+  # bias for single-precision. We need to encode 127 into a bitvector somehow (encode_twos_complement). Should we do this by calling the function from CPU_sim?
     temp_exp, _ = ADD(exp_a, exp_b)
     result_exp, _ = SUB(temp_exp, bias)
 
@@ -399,13 +372,13 @@ def fmul_32(a, b):
     # If MSB of product is 1 (overflow from multiply), shift right
     if mant_product[0] == 1:
         mant_product = SRL(mant_product, 1)
-        result_exp = inc_one(result_exp)
+        result_exp = bop.inc_one(result_exp)
         if compare_bitvectors_gt(result_exp, init_bitvector_max_exp()):
             overflow = 1
     # If MSB = 0, shift left until normalized
     while mant_product[0] == 0:
         mant_product = SLL(mant_product, 1)
-        result_exp = dec_one(result_exp)
+        result_exp = bop.dec_one(result_exp)
         if compare_bitvectors_gt(zero_exp, result_exp) == 1:
             underflow = 1
             break

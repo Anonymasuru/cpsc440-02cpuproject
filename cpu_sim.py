@@ -1,6 +1,9 @@
 # cpu_sim.py
 import arithmetic_logic_unit as alu
-import encoder_decoder_module as encdec  # your encoder/decoder helper file
+import i_register as ir
+import f_register as fr
+import bitops as bop
+import utils as ut
 XLEN = 32
 
 class Memory:
@@ -27,90 +30,6 @@ class Memory:
                 val = int(line, 16)
             self.store_word(addr, val)
             addr += 4
-
-class IntegerRegister:
-    def __init__(self, num_registers=32, xlen=32):
-        self.num_registers = num_registers
-        self.xlen = xlen
-        self.regs = [0] * num_registers
-
-    def read(self, idx):
-        return 0 if idx == 0 else self.regs[idx]
-
-    def write(self, idx, value):
-        if idx != 0:
-            self.regs[idx] = value & ((1 << self.xlen) - 1)
-
-    def encoded_twos_complement(self, value):
-        overflow = value < -(2 ** (self.xlen - 1)) or value > (2 ** (self.xlen - 1)) - 1
-        neg = value < 0
-        magnitude = -value if neg else value
-        bits = [(magnitude >> i) & 1 for i in reversed(range(self.xlen))]
-        if neg:
-            bits = alu.twos_complement(bits)
-        bits = self.sign_extend(bits, self.xlen)
-        bin_str = self.bits_to_str(bits)
-        hex_str = self.bits_to_hex(bits)
-        return {"bin": bin_str, "hex": hex_str, "overflow": overflow}
-
-    def decoded_twos_complement(self, bits):
-        # if string, convert to list of bits
-        if isinstance(bits, str):
-            bits = self.str_to_bits(bits)
-        neg = bits[0] == 1
-        mag_bits = self.twos_complement(bits) if neg else bits
-        result = 0
-        for bit in mag_bits:
-            result = (result * 2) + bit
-        if neg:
-            result = -result
-        return result
-
-    # helpers
-    def sign_extend(self, bits, target_length):
-        current_len = len(bits)
-        if current_len >= target_length:
-            return bits[-target_length:]
-        return [bits[0]] * (target_length - current_len) + bits
-
-    def zero_extend(self, bits, target_length):
-        current_len = len(bits)
-        if current_len >= target_length:
-            return bits[-target_length:]
-        return [0] * (target_length - current_len) + bits
-
-    def bits_to_str(self, bits):
-        chunks = [''.join(str(b) for b in bits[i:i+8]) for i in range(0, len(bits), 8)]
-        return '_'.join(chunks)
-
-    def bits_to_hex(self, bits):
-        nibble_to_hex = {
-            (0,0,0,0): '0', (0,0,0,1): '1', (0,0,1,0): '2', (0,0,1,1): '3',
-            (0,1,0,0): '4', (0,1,0,1): '5', (0,1,1,0): '6', (0,1,1,1): '7',
-            (1,0,0,0): '8', (1,0,0,1): '9', (1,0,1,0): 'A', (1,0,1,1): 'B',
-            (1,1,0,0): 'C', (1,1,0,1): 'D', (1,1,1,0): 'E', (1,1,1,1): 'F'
-        }
-        return ''.join(nibble_to_hex[tuple(bits[i:i+4])] for i in range(0, len(bits), 4))
-
-    def str_to_bits(self, bitstr):
-        cleaned = bitstr.replace('_', '')
-        if not all(c in '01' for c in cleaned):
-            raise ValueError("Bit string contains invalid characters")
-        return [int(c) for c in cleaned]
-
-class FloatRegister:
-    def __init__(self, num_registers=32):
-        self.num_registers = num_registers
-        self.regs = [0.0] * num_registers
-
-    def read(self, idx):
-        return 0.0 if idx == 0 else self.regs[idx]
-
-    def write(self, idx, value):
-        if idx != 0:
-            self.regs[idx] = float(value)
-    
-    # stub, wip
 
 class CPU:
     def __init__(self):

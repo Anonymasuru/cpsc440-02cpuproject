@@ -391,7 +391,7 @@ def fmul_32(a, b):
         overflow = 1
 
     # Step 6: Exponent addition with bias subtraction
-    bias = init_bitvector_from_int(127)  # bias for single-precision
+    bias = init_bitvector_from_int(127)  # bias for single-precision. We need to encode 127 into a bitvector somehow (encode_twos_complement). Should we do this by calling the function from CPU_sim?
     temp_exp, _ = ADD(exp_a, exp_b)
     result_exp, _ = SUB(temp_exp, bias)
 

@@ -2,8 +2,8 @@ import cpu_sim as cpu
 import f_register as fr
 import utils as ut
 import bitops as bop
-# We're going to need to build this from the ground up.
-XLEN = cpu.XLEN
+XLEN = 32
+
 # These operators appear to go through the entire array and produce results based on their logic criteria
 
 # if both inputs are on
@@ -201,19 +201,12 @@ def DIV(rs1, rs2):
 #IEE-754 OPERATIONS
 #==================
 
-def pack_32(sign, exp, frac):
-    return fr.pack_32(sign, exp, frac)
-
-def unpack_32(bits):
-    return fr.unpack_32(bits)
-
 def init_bitvector_max_exp():
     return [1,1,1,1,1,1,1,0]  # 254
 
 def init_bitvector_zero_exp():
     bitvector = [0 for _ in range(8)] 
     return bitvector
-
 
 def normalize(mant, exp):
     overflow = 0
@@ -238,7 +231,6 @@ def normalize(mant, exp):
 
     return mant, exp, overflow, underflow
 
-
 def round_mantissa(mant):
     fraction_len = 23
     # extra bits beyond fraction
@@ -258,8 +250,8 @@ def round_mantissa(mant):
 
 def fadd_32(a, b):
     # Step 1: Unpack operands
-    sign_a, exp_a, frac_a = unpack_32(a)
-    sign_b, exp_b, frac_b = unpack_32(b)
+    sign_a, exp_a, frac_a = fr.unpack_32(a)
+    sign_b, exp_b, frac_b = fr.unpack_32(b)
 
     # Step 2: Handle denormalized numbers (no implicit 1 if exponent is 0)
     if compare_bitvectors_gt(exp_a, init_bitvector_zero_exp()):
@@ -312,17 +304,17 @@ def fadd_32(a, b):
 
     # Step 8: Pack result (drop implicit 1 if normalized)
     if compare_bitvectors_gt(exp_a, init_bitvector_zero_exp()):
-        result_bits = pack_32([result_sign], exp_a, mant_sum[1:])
+        result_bits = fr.pack_32([result_sign], exp_a, mant_sum[1:])
     else:
-        result_bits = pack_32([result_sign], exp_a, mant_sum[:])
+        result_bits = fr.pack_32([result_sign], exp_a, mant_sum[:])
 
     return result_bits, overflow, underflow
 
 def fsub_32(a, b):
     # Step 1: Flip the sign of b
-    sign_b, exp_b, frac_b = unpack_32(b)
+    sign_b, exp_b, frac_b = fr.unpack_32(b)
     flipped_sign_b = [XOR(sign_b[0], 1)]  # 0->1, 1->0
-    b_flipped = pack_32(flipped_sign_b, exp_b, frac_b)
+    b_flipped = fr.pack_32(flipped_sign_b, exp_b, frac_b)
 
     # Step 2: Use fadd_32 on a and -b
     result_bits, overflow, underflow = fadd_32(a, b_flipped)
@@ -331,8 +323,8 @@ def fsub_32(a, b):
 
 def fmul_32(a, b):
     # Step 1: Unpack operands
-    sign_a, exp_a, frac_a = unpack_32(a)
-    sign_b, exp_b, frac_b = unpack_32(b)
+    sign_a, exp_a, frac_a = fr.unpack_32(a)
+    sign_b, exp_b, frac_b = fr.unpack_32(b)
 
     # Step 2: Determine result sign
     result_sign = XOR(sign_a[0], sign_b[0])
@@ -341,9 +333,9 @@ def fmul_32(a, b):
     zero_exp = init_bitvector_zero_exp()
     zero_frac = [0]*len(frac_a)
     if exp_a == zero_exp and all(bit == 0 for bit in frac_a):
-        return pack_32([result_sign], zero_exp, zero_frac), 0, 0
+        return fr.pack_32([result_sign], zero_exp, zero_frac), 0, 0
     if exp_b == zero_exp and all(bit == 0 for bit in frac_b):
-        return pack_32([result_sign], zero_exp, zero_frac), 0, 0
+        return fr.pack_32([result_sign], zero_exp, zero_frac), 0, 0
 
     # Step 4: Add implicit 1 for normalized numbers
     if compare_bitvectors_gt(exp_a, zero_exp):
@@ -397,8 +389,8 @@ def fmul_32(a, b):
 
     # Step 10: Pack final result
     if compare_bitvectors_gt(result_exp, zero_exp):
-        result_bits = pack_32([result_sign], result_exp, mant_product[1:])  # drop implicit 1
+        result_bits = fr.pack_32([result_sign], result_exp, mant_product[1:])  # drop implicit 1
     else:
-        result_bits = pack_32([result_sign], result_exp, mant_product[:])   # denormal
+        result_bits = fr.pack_32([result_sign], result_exp, mant_product[:])   # denormal
 
     return result_bits, overflow, underflow

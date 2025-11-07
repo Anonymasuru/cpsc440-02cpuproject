@@ -1,3 +1,5 @@
+# Obsolete; functions have been moved to cpu_sim.py
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 import arithmetic_logic_unit as alu
 XLEN = 32
 

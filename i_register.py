@@ -12,3 +12,5 @@ class IntegerRegister:
     def write(self, idx, value):
         if idx != 0:
             self.regs[idx] = value & ((1 << self.xlen) - 1)
+
+    # helpers

@@ -1,5 +1,7 @@
 import arithmetic_logic_unit as alu
 import encoder_decoder_module as code_mod
+import bitops as bop
+import utils as ut
 
 def test_AND():
     assert alu.AND(0, 0) == 0
@@ -35,7 +37,7 @@ def test_shift():
 
     # SLL tests
     print("\n Shifter test")
-    print(alu.bits_to_str(bv_pos), "-> shift left by one ->", alu.bits_to_str(alu.SLL(bv_pos, 1)))
+    print(bop.bits_to_str(bv_pos), "-> shift left by one ->", bop.bits_to_str(alu.SLL(bv_pos, 1)))
     assert alu.SLL(bv_pos, 1) == bv_pos[1:] + [0]
     assert alu.SLL(bv_pos, 3) == bv_pos[3:] + [0,0,0]
     assert alu.SLL(bv_pos, 0) == bv_pos
@@ -69,29 +71,29 @@ def test_ALU():
     b = [0]*28 + [0,1,1,0]  # 6 in 32-bit
     print("\nAddition test")
     sum_result, sum_flags = alu.ADD(a, b)
-    print(alu.bits_to_str(a), "+", alu.bits_to_str(b), "->", alu.bits_to_str(sum_result), ";", sum_flags)
+    print(bop.bits_to_str(a), "+", bop.bits_to_str(b), "->", bop.bits_to_str(sum_result), ";", sum_flags)
     print("\nSubtraction test")
     sum_result, sum_flags = alu.SUB(a, b)
-    print(alu.bits_to_str(a), "-", alu.bits_to_str(b), "->", alu.bits_to_str(sum_result), ";", sum_flags)
+    print(bop.bits_to_str(a), "-", bop.bits_to_str(b), "->", bop.bits_to_str(sum_result), ";", sum_flags)
     print("\nMUL test")
     sum_result, sum_flags = alu.MUL(a, b)
-    print(alu.bits_to_str(a), "*", alu.bits_to_str(b), "->", alu.bits_to_str(sum_result), ";", sum_flags)
+    print(bop.bits_to_str(a), "*", bop.bits_to_str(b), "->", bop.bits_to_str(sum_result), ";", sum_flags)
     print("\nDIV test")
     sum_result, sum_flags = alu.DIV(b, a)
-    print(alu.bits_to_str(b), "/", alu.bits_to_str(a), "->", alu.bits_to_str(sum_result), ";", sum_flags)
+    print(bop.bits_to_str(b), "/", bop.bits_to_str(a), "->", bop.bits_to_str(sum_result), ";", sum_flags)
 
     # sum_result now contains 11 in 32-bit binary
     # carry indicates overflow (1 if sum > 32 bits)
 
 def test_code_mod():
     print("Testing 'encoded_twos_complement' with 13 and -13...\n")
-    print(code_mod.encoded_twos_complement(13))
-    print(code_mod.encoded_twos_complement(-13))
-    print(code_mod.encoded_twos_complement(2**31)) # Overflow test
+    print(ut.encoded_twos_complement(13))
+    print(ut.encoded_twos_complement(-13))
+    print(ut.encoded_twos_complement(2**31)) # Overflow test
 
     print("\nTesting 'decoded_twos_complement'...\n")
-    print(code_mod.decoded_twos_complement("00000000000000000000000000001101"))
-    print(code_mod.decoded_twos_complement("11111111111111111111111111110011"))
+    print(ut.decoded_twos_complement("00000000000000000000000000001101"))
+    print(ut.decoded_twos_complement("11111111111111111111111111110011"))
 
 def run_tests():
     print("\nLogical operator test")

@@ -1,9 +1,9 @@
-import arithmetic_logic_unit as alu
+XLEN = 32
 
 class IntegerRegister:
-    def __init__(self, num_registers=32, xlen=32):
+    def __init__(self, num_registers=32):
         self.num_registers = num_registers
-        self.xlen = xlen
+        self.xlen = XLEN
         self.regs = [0] * num_registers
 
     def read(self, idx):

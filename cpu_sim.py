@@ -1,7 +1,7 @@
 import arithmetic_logic_unit as alu
 import bitops as bop
 import f_register as fr
-import i_regiser as ir  # Assuming i_regiser.py contains the IntegerRegister class
+import i_register as ir  # Assuming i_regiser.py contains the IntegerRegister class
 import utils as ut      # Assuming utils.py contains helper functions
 
 # --- Constants ---

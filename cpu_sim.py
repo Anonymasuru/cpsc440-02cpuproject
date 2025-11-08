@@ -143,18 +143,30 @@ class CPU:
         # --- U-Type: LUI, AUIPC (opcode 0x37, 0x17) ---
         if opcode in [0x37, 0x17]:
             rd = (instr_int >> 7) & 0x1F
-            # Immediate is the upper 20 bits
+            # Immediate is the upper 20 bits (already shifted left by 12)
             imm = instr_int & 0xFFFFF000 
             
             return {"type": "U", "opcode": opcode, "rd": rd, "imm": imm}
 
-        # --- B-Type: BEQ, BNE (opcode 0x63) ---
+        # --- B-Type: BEQ, BNE, BLT, BGE, BLTU, BGEU (opcode 0x63) ---
         if opcode == 0x63:
             rs1 = (instr_int >> 15) & 0x1F
             rs2 = (instr_int >> 20) & 0x1F
             funct3 = (instr_int >> 12) & 0x7
             
-            return {"type": "B", "funct3": funct3, "rs1_idx": rs1, "rs2_idx": rs2}
+            # B-Type Immediate Assembly (13 bits: [12|10:5|4:1|11|0])
+            imm_12 = (instr_int >> 31) & 0x1
+            imm_10_5 = (instr_int >> 25) & 0x3F
+            imm_4_1 = (instr_int >> 8) & 0xF
+            imm_11 = (instr_int >> 7) & 0x1
+            
+            imm_val = (imm_12 << 12) | (imm_11 << 11) | (imm_10_5 << 5) | (imm_4_1 << 1)
+            
+            # Sign extend 13-bit value to 32-bit
+            imm_bits = bop.str_to_bits(bin(imm_val)[2:].zfill(13))
+            imm = ut.decoded_twos_complement(bop.sign_extend(imm_bits, XLEN))
+
+            return {"type": "B", "funct3": funct3, "rs1_idx": rs1, "rs2_idx": rs2, "imm": imm}
 
         # --- J-Type: JAL (opcode 0x6F) ---
         if opcode == 0x6F:
@@ -166,7 +178,7 @@ class CPU:
         return {"type": "UNKNOWN", "opcode": opcode}
 
 
-    def _execute(self, instruction):
+    def _execute(self, instruction, current_pc):
         """Executes the instruction using ALU and Memory."""
         result = None
         alu_flags = None
@@ -242,7 +254,7 @@ class CPU:
             elif instruction["opcode"] == 0x67 and instruction["funct3"] == 0x0: # JALR
                 target_address = (rs1_val_int + imm) & ~1
                 self.pc_next = target_address
-                pc_plus_4 = ut.encoded_twos_complement(self.pc + 4)["bin"]
+                pc_plus_4 = ut.encoded_twos_complement(current_pc + 4)["bin"]
                 result = bop.str_to_bits(pc_plus_4)
                 write_rd = True
 
@@ -263,7 +275,8 @@ class CPU:
             if instruction["opcode"] == 0x37: # LUI
                 result_int = imm
             elif instruction["opcode"] == 0x17: # AUIPC
-                result_int = (self.pc + imm)
+                # FIX: Use current_pc (the instruction address) for AUIPC calculation
+                result_int = (current_pc + imm)
                 
             # Convert final integer result back to bitvector
             result = bop.str_to_bits(ut.encoded_twos_complement(result_int)["bin"])
@@ -272,6 +285,7 @@ class CPU:
             # Branch Instructions
             rs1_val_int = get_reg_int(instruction["rs1_idx"])
             rs2_val_int = get_reg_int(instruction["rs2_idx"])
+            imm = instruction["imm"]
             branch_taken = False
             
             if instruction["funct3"] == 0x0: # BEQ
@@ -280,25 +294,19 @@ class CPU:
             elif instruction["funct3"] == 0x1: # BNE
                 if rs1_val_int != rs2_val_int:
                     branch_taken = True
+            elif instruction["funct3"] == 0x4: # BLT (Signed)
+                if rs1_val_int < rs2_val_int:
+                    branch_taken = True
+            elif instruction["funct3"] == 0x5: # BGE (Signed)
+                if rs1_val_int >= rs2_val_int:
+                    branch_taken = True
+            # For BLTU/BGEU, need to treat inputs as unsigned: 
+            # ut.decoded_twos_complement(get_reg_bits(idx), signed=False)
 
-            # Extract immediate (B-Type decoding required for PC update)
-            current_instr_bits = self.memory.read_word(self.pc)
-            current_instr_int = ut.decoded_twos_complement(current_instr_bits) 
-            
-            imm_12 = (current_instr_int >> 31) & 0x1
-            imm_10_5 = (current_instr_int >> 25) & 0x3F
-            imm_4_1 = (current_instr_int >> 8) & 0xF
-            imm_11 = (current_instr_int >> 7) & 0x1
-            
-            imm_raw = (imm_12 << 12) | (imm_11 << 11) | (imm_10_5 << 5) | (imm_4_1 << 1)
-            
-            # Sign extend 13-bit value to 32-bit
-            imm = imm_raw
-            if imm_12 == 1:
-                 imm = imm | 0xFFFFF000 
-                
             if branch_taken:
-                self.pc_next = self.pc + imm 
+                # Target is instruction PC + immediate offset
+                self.pc_next = current_pc + imm 
+            # If not taken, self.pc_next remains PC + 4 (set in _fetch)
             
             write_rd = False
 
@@ -319,14 +327,15 @@ class CPU:
 
         # 1. Fetch
         instruction_bits = self._fetch()
-        current_pc = self.pc
+        current_pc = self.pc # Save instruction's PC before incrementing self.pc
         self.pc = self.pc_next # Default PC update (PC = PC + 4)
         
         # 2. Decode
         instruction = self._decode(instruction_bits)
         
         # 3. Execute
-        self._execute(instruction)
+        # Pass current_pc so AUIPC and Branch calculations use the correct base address.
+        self._execute(instruction, current_pc) 
         
         # 4. Final PC Update (only if a branch/jump instruction changed self.pc_next)
         if self.pc != self.pc_next:

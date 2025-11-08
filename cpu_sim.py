@@ -192,10 +192,15 @@ class CPU:
         write_rd = False
         rd_idx = instruction.get("rd")
         
-        # FIX: decoded_twos_complement must be accessed via 'ut' (utils)
+        # In CPU.__init__
+        self.integer_regs = ir.IntegerRegister(num_registers=32)
+
+        # In _execute, trying to get rs1_val_int
         rs1_val_int = ut.decoded_twos_complement(instruction.get("rs1", bop.init_bitvector()))
-        # FIX: decoded_twos_complement must be accessed via 'ut' (utils)
-        rs2_val_int = ut.decoded_twos_complement(instruction.get("rs2", bop.init_bitvector()))
+        # ... later, in the R-Type block:
+        rs1_bits = instruction["rs1"] # This is an integer, but is treated as a list of bits
+        # ... which then leads to errors like:
+        # result = [alu.AND(a, b) for a, b in zip(rs1_bits, rs2_bits)]
         
         # --- Execution Logic (Handling Instructions required by test_cpu.py) ---
 

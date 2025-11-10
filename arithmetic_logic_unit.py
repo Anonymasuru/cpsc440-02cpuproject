@@ -6,38 +6,24 @@ XLEN = 32
 
 # These operators appear to go through the entire array and produce results based on their logic criteria
 
-# if both inputs are on
-def AND(a, b): 
-    if a == 1 and b == 1:
-        return 1
-    else:
-        return 0
+# Logical AND between two bitvectors
+def AND(a_bits, b_bits):
+    return [1 if (a_bits[i] == 1 and b_bits[i] == 1) else 0 for i in range(len(a_bits))]
 
-# if one input is on
-def OR(a, b): 
-    if a == 1 or b == 1:
-        return 1
-    else:
-        return 0
+# Logical OR between two bitvectors
+def OR(a_bits, b_bits):
+    return [1 if (a_bits[i] == 1 or b_bits[i] == 1) else 0 for i in range(len(a_bits))]
 
-# if inputs are different
-def XOR(a, b): 
-    if a != b:
-        return 1
-    else:
-        return 0
+# Logical XOR between two bitvectors
+def XOR(a_bits, b_bits):
+    return [1 if (a_bits[i] != b_bits[i]) else 0 for i in range(len(a_bits))]
 
-# essentially flips the bit
-def NOT(a):
-    if a == 0:
-        return 1
-    else:
-        return 0
+# Logical NOT (invert each bit)
+def NOT(a_bits):
+    return [0 if bit == 1 else 1 for bit in a_bits]
 
 def twos_complement(a):
-    inverted = []
-    for bit in a:
-        inverted.append(NOT(bit))
+    inverted = NOT(a)
     one = bop.init_bitvector_one()
     result, _ = ADD(inverted, one)
     return result
@@ -47,6 +33,8 @@ def compare_bitvectors_gt(a, b):
     result_sign = diff[0]
     return 0 if result_sign == 1 else 1
 
+def mask_bits(value, mask):
+    return [value_bit & mask_bit for value_bit, mask_bit in zip(value, mask)]
 
 #========
 #SHIFTERS
@@ -86,18 +74,14 @@ def SRA(rs1, n):
 #======
 
 def half_adder(a, b):
-    # sum is 1 if exactly one of a, b is 1 (THIS IS XOR)
-    sum_bit = XOR(a, b)
-    # carry is 1 only if both a and b are 1 (THIS IS AND)
-    carry = AND(a, b)
+    sum_bit = 1 if a != b else 0      # XOR for single bits
+    carry   = 1 if a == 1 and b == 1 else 0  # AND for single bits
     return sum_bit, carry
 
 def full_adder(a, b, carry_in):
-    # first half adder
     sum1, carry1 = half_adder(a, b)
-    # second half adder with carry_in
     sum2, carry2 = half_adder(sum1, carry_in)
-    carry_out = OR(carry1, carry2)
+    carry_out = 1 if (carry1 == 1 or carry2 == 1) else 0  # OR
     return sum2, carry_out
 
 #==============
@@ -112,18 +96,18 @@ def ADD(rs1, rs2):
         result[i] = sum_bit
     # Flag checks
     N = result[0]                                                 # Negative flag
-    Z = 1                                                         # Zero flag
-    for bit in result:
-        Z = AND(Z, XOR(bit, 1))               
+    Z = 0 if any(result) else 1                                   # Zero flag
     C = carry                                                     # Carry out of MSB
-    V = AND(NOT(XOR(rs1[0], rs2[0])), XOR(result[0], rs1[0]))     # Overflow flag
+    V = int(rs1[0] == rs2[0] and result[0] != rs1[0])             # Overflow flag
+
     return result[-XLEN:], {"N": N, "Z": Z, "C": C, "V": V}
 
 def SUB(rs1, rs2):
     neg_rs2 = twos_complement(rs2)
     result, flags = ADD(rs1, neg_rs2)
-    flags['C'] = XOR(flags['C'], 1)
-    flags['V'] = AND(XOR(rs1[0], rs2[0]), XOR(result[0], rs1[0]))
+    flags['C'] = 0 if flags['C'] else 1
+    # flags['V'] = AND(XOR(rs1[0], rs2[0]), XOR(result[0], rs1[0]))
+    flags['V'] = int(rs1[0] != rs2[0] and result[0] != rs1[0])
     return result[-XLEN:], flags
 
 #===========
@@ -186,8 +170,9 @@ def DIV(rs1, rs2):
             quotient[i] = 1
 
     # Step 4: Apply quotient sign
-    if XOR(neg_dividend,neg_divisor) == 1:
+    if neg_dividend != neg_divisor:
         quotient = twos_complement(quotient)
+
 
     # Step 5: Apply remainder sign (same as dividend)
     if neg_dividend == 1:
@@ -236,12 +221,11 @@ def round_mantissa(mant):
     # extra bits beyond fraction
     extra_bits = mant[fraction_len+1:]
     round_bit = mant[fraction_len]
-    sticky_bit = 0
-    for b in extra_bits:
-        sticky_bit = OR(sticky_bit, b)  # sticky = 1 if any lower bit is 1
+    sticky_bit = 1 if any(extra_bits) else 0
+
 
     # Determine if we need to increment mantissa
-    if round_bit == 1 and OR(sticky_bit, mant[fraction_len-1]) == 1:
+    if round_bit == 1 and (sticky_bit or mant[fraction_len-1]):
         mant = bop.inc_one(mant[:fraction_len+1]) + mant[fraction_len+1:]  # increment upper part
     else:
         mant = mant[:fraction_len+1]  # truncate extra bits
@@ -327,7 +311,7 @@ def fmul_32(a, b):
     sign_b, exp_b, frac_b = fr.unpack_32(b)
 
     # Step 2: Determine result sign
-    result_sign = XOR(sign_a[0], sign_b[0])
+    result_sign = int(sign_a[0] != sign_b[0])
 
     # Step 3: Handle zero operands early
     zero_exp = init_bitvector_zero_exp()
@@ -369,6 +353,7 @@ def fmul_32(a, b):
             overflow = 1
     # If MSB = 0, shift left until normalized
     while mant_product[0] == 0:
+        
         mant_product = SLL(mant_product, 1)
         result_exp = bop.dec_one(result_exp)
         if compare_bitvectors_gt(zero_exp, result_exp) == 1:

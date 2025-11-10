@@ -214,11 +214,11 @@ class CPU:
                 elif instruction["funct7"] == 0x20: # SUB
                     result, alu_flags = alu.SUB(rs1_bits, rs2_bits)
             elif instruction["funct3"] == 0x7: # AND
-                result = [alu.AND(a, b) for a, b in zip(rs1_bits, rs2_bits)]
+                result = alu.AND(rs1_bits, rs2_bits)
             elif instruction["funct3"] == 0x6: # OR
-                result = [alu.OR(a, b) for a, b in zip(rs1_bits, rs2_bits)]
+                result = alu.OR(rs1_bits, rs2_bits)
             elif instruction["funct3"] == 0x4: # XOR
-                result = [alu.XOR(a, b) for a, b in zip(rs1_bits, rs2_bits)]
+                result = alu.XOR(rs1_bits, rs2_bits)
             elif instruction["funct3"] == 0x1: # SLL
                 shamt = get_reg_int(instruction["rs2_idx"]) & 0x1F
                 result = alu.SLL(rs1_bits, shamt)
@@ -240,11 +240,11 @@ class CPU:
                 if instruction["funct3"] == 0x0: # ADDI
                     result, alu_flags = alu.ADD(rs1_bits, imm_bits)
                 elif instruction["funct3"] == 0x7: # ANDI
-                    result = [alu.AND(a, b) for a, b in zip(rs1_bits, imm_bits)]
+                    result = alu.AND(rs1_bits, imm_bits)
                 elif instruction["funct3"] == 0x6: # ORI
-                    result = [alu.OR(a, b) for a, b in zip(rs1_bits, imm_bits)]
+                    result = alu.OR(rs1_bits, imm_bits)
                 elif instruction["funct3"] == 0x4: # XORI
-                    result = [alu.XOR(a, b) for a, b in zip(rs1_bits, imm_bits)]
+                    result = alu.XOR(rs1_bits, imm_bits)
 
             elif instruction["opcode"] == 0x03 and instruction["funct3"] == 0x2: # LW (Load Word)
                 address = rs1_val_int + imm

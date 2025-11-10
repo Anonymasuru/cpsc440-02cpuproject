@@ -1,3 +1,5 @@
+# deprecated
+
 # register_file.py
 class IntegerRegisterFile:
     def __init__(self, num_registers=32, xlen=32):

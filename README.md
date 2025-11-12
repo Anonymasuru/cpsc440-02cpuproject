@@ -1,4 +1,5 @@
 # RISC-V 32-bit CPU Simulator
+Program by Kevin Tran and Zero Tsang
 
 This project implements a functional, single-cycle simulator for a subset of the RISC-V RV32I instruction set architecture (ISA) using Python.
 

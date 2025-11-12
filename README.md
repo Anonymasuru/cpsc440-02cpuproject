@@ -42,3 +42,6 @@ To run a program, you must provide a list of 32-bit instruction hex strings to t
 3. **Execution:** Call the `run` method.
 
 **Example Program Flow:**
+
+## AI Usage
+ChatGPT and Gemini were used throughout various parts of this program for generative and learning purposes. These tools allowed the team to better undestand not only how exactly Risc-V architecture works and how to best implement it, but also coding practices and methods to achieve certain goals in the program and accomplish certain tasks. However, the natural consequence is that AI programming can likely be detected throughout the program, but the core concepts, ideas, and fine details were derived from the team in order to achieve the assignment objective.

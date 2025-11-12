@@ -1,24 +1,36 @@
-# memory_interface.py
+import bitops as bop
+XLEN = 32
+MEM_SIZE = 1024 * 4  # 4KB of memory for simplicity (4096 bytes)
+
+# --- Memory Model ---
 class Memory:
-    def __init__(self, size=1024*1024):
-        self.mem = bytearray(size)
+    """Simple byte-addressable memory model."""
+    def __init__(self, size=MEM_SIZE):
+        self.data = [0] * size
 
-    def load_word(self, addr):
-        if addr < 0 or addr+4 > len(self.mem):
-            raise IndexError("Memory access out of range")
-        return int.from_bytes(self.mem[addr:addr+4], "little", signed=False)
+    def read_word(self, address):
+        """Reads a 32-bit word (4 bytes) from a word-aligned address."""
+        if address % 4 != 0 or address < 0 or address + 3 >= len(self.data):
+            # Return 0s on invalid read
+            return bop.init_bitvector()
 
-    def store_word(self, addr, value):
-        if addr < 0 or addr+4 > len(self.mem):
-            raise IndexError("Memory access out of range")
-        self.mem[addr:addr+4] = (value & 0xFFFFFFFF).to_bytes(4, "little", signed=False)
+        word_bits = []
+        for i in range(4):
+            # Fetch the byte value (0-255)
+            byte = self.data[address + i]
+            # Convert to 8-bit list of bits
+            byte_bits = [int(bit) for bit in bin(byte)[2:].zfill(8)]
+            word_bits.extend(byte_bits)
 
-    def load_prog_hex(self, lines, base_addr=0):
-        addr = base_addr
-        for line in lines:
-            s = line.strip()
-            if not s:
-                continue
-            val = int(s, 16) if not s.startswith(("0x","0X")) else int(s, 16)
-            self.store_word(addr, val)
-            addr += 4
+        return word_bits
+
+    def write_word(self, address, data_bits):
+        """Writes a 32-bit word (4 bytes) to a word-aligned address."""
+        if address % 4 != 0 or address < 0 or address + 3 >= len(self.data) or len(data_bits) != XLEN:
+            return
+
+        for i in range(4):
+            byte_bits = data_bits[i*8 : (i+1)*8]
+            # Convert 8 bits to integer byte value
+            byte_val = sum(bit * (2**(7-j)) for j, bit in enumerate(byte_bits))
+            self.data[address + i] = byte_val

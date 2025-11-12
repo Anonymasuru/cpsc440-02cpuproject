@@ -1,4 +1,3 @@
-import cpu_sim as cpu
 import f_register as fr
 import utils as ut
 import bitops as bop
@@ -28,13 +27,15 @@ def twos_complement(a):
     result, _ = ADD(inverted, one)
     return result
 
-def compare_bitvectors_gt(a, b):
-    diff, _ = SUB(a, b)
-    result_sign = diff[0]
-    return 0 if result_sign == 1 else 1
-
 def mask_bits(value, mask):
     return [value_bit & mask_bit for value_bit, mask_bit in zip(value, mask)]
+
+# Direct comparison operators
+def bv_gt(a, b): return int(a > b) # greater than
+def bv_lt(a, b): return int(a < b) # less than
+def bv_eq(a, b): return int(a == b) # equal
+def bv_ge(a, b): return int(a >= b) # greater than or equal
+def bv_le(a, b): return int(a <= b) # less than or equal
 
 #========
 #SHIFTERS
@@ -69,6 +70,7 @@ def SRA(rs1, n):
         shifted.insert(0, msb)  # insert MSB (sign bit) at left
 
     return shifted
+
 #======
 #ADDERS
 #======
@@ -88,19 +90,41 @@ def full_adder(a, b, carry_in):
 #BITVECTOR MATH
 #==============
 
+# def ADD(rs1, rs2):
+#     result = bop.init_bitvector()
+#     carry = 0
+#     for i in range(31, -1, -1): # In the event we ever switch off of 32bit, this needs to be adjusted.
+#         sum_bit, carry = full_adder(rs1[i], rs2[i], carry)
+#         result[i] = sum_bit
+#     # Flag checks
+#     N = result[0]                                                 # Negative flag
+#     Z = 0 if any(result) else 1                                   # Zero flag
+#     C = carry                                                     # Carry out of MSB
+#     V = int(rs1[0] == rs2[0] and result[0] != rs1[0])             # Overflow flag
+
+#     return result[-XLEN:], {"N": N, "Z": Z, "C": C, "V": V}
+
 def ADD(rs1, rs2):
+    if len(rs1) != len(rs2):
+        raise ValueError("Bitvectors must have the same length")
+    
+    bitlen = len(rs1)
     result = bop.init_bitvector()
     carry = 0
-    for i in range(31, -1, -1): # In the event we ever switch off of 32bit, this needs to be adjusted.
+
+    # Process bits from LSB to MSB
+    for i in reversed(range(bitlen)):
         sum_bit, carry = full_adder(rs1[i], rs2[i], carry)
         result[i] = sum_bit
-    # Flag checks
-    N = result[0]                                                 # Negative flag
-    Z = 0 if any(result) else 1                                   # Zero flag
-    C = carry                                                     # Carry out of MSB
-    V = int(rs1[0] == rs2[0] and result[0] != rs1[0])             # Overflow flag
 
-    return result[-XLEN:], {"N": N, "Z": Z, "C": C, "V": V}
+    # Flags
+    N = result[0]                                        # Negative flag (MSB)
+    Z = 0 if any(result) else 1                          # Zero flag
+    C = carry                                            # Carry out of MSB
+    V = int(rs1[0] == rs2[0] and result[0] != rs1[0])    # Overflow flag
+
+    return result, {"N": N, "Z": Z, "C": C, "V": V}
+
 
 def SUB(rs1, rs2):
     neg_rs2 = twos_complement(rs2)
@@ -109,6 +133,29 @@ def SUB(rs1, rs2):
     # flags['V'] = AND(XOR(rs1[0], rs2[0]), XOR(result[0], rs1[0]))
     flags['V'] = int(rs1[0] != rs2[0] and result[0] != rs1[0])
     return result[-XLEN:], flags
+
+def SUB_unsigned(a_bits, b_bits, bitlen):
+    neg_b = twos_complement(b_bits)  # produce same-width negation
+    result, carry = ADD(a_bits, neg_b, bitlen)
+    # In unsigned subtraction, carry=0 means borrow occurred
+    borrow = 0 if carry else 1
+    return result, borrow
+
+# def SUB_unsigned(a_bits, b_bits, bitlen):
+#     result = bop.init_bitvector(bitlen)
+#     borrow = 0
+
+#     for i in range(bitlen - 1, -1, -1):
+#         a_bit = a_bits[i]
+#         b_bit = b_bits[i]
+
+#         # Subtract with borrow: diff = a - b - borrow
+#         diff_bit = a_bit ^ b_bit ^ borrow
+#         borrow = (not a_bit and (b_bit or borrow)) or (b_bit and borrow)
+#         result[i] = int(diff_bit)
+
+#     return result, int(borrow)
+
 
 #===========
 #MULTIPLIERS
@@ -143,7 +190,7 @@ def MUL(rs1, rs2):
         print("  Multiplier: ", bop.bits_to_str(multiplier))
         print("  Multiplicand:", bop.bits_to_str(multiplicand))
 
-        step = step + 1 # illegal but strictly for tracing, not necessary otherwise
+        step = step + 1
 
     return accumulator[-XLEN:], {"overflow": overflow}
 
@@ -197,24 +244,25 @@ def normalize(mant, exp):
     overflow = 0
     underflow = 0
 
-    # Overflow: MSB > 1 (extra leading bit)
+    # Overflow: extra leading bit in mantissa
     if mant[0] == 1 and len(mant) > 1:
         mant = SRL(mant, 1)
         exp = bop.inc_one(exp)
-        # Check if exponent overflowed
-        if compare_bitvectors_gt(exp, init_bitvector_max_exp()):  # 255 for 8-bit
+        # Exponent overflow
+        if exp > init_bitvector_max_exp():  # 8-bit max: 255
             overflow = 1
 
-    # Underflow: first bit is 0 (after subtraction)
+    # Underflow: leading zeros in mantissa
     while mant[0] == 0:
         mant = SLL(mant, 1)
         exp = bop.dec_one(exp)
-        # Check if exponent reached zero
-        if compare_bitvectors_gt(init_bitvector_zero_exp(), exp) == 1:
+        # Exponent underflow
+        if exp < init_bitvector_zero_exp():  # 0
             underflow = 1
             break
 
     return mant, exp, overflow, underflow
+
 
 def round_mantissa(mant):
     fraction_len = 23
@@ -234,39 +282,38 @@ def round_mantissa(mant):
 
 def fadd_32(a, b):
     # Step 1: Unpack operands
-    sign_a, exp_a, frac_a = fr.unpack_32(a)
-    sign_b, exp_b, frac_b = fr.unpack_32(b)
+    sign_a, exp_a, frac_a = bop.unpack_32(a)
+    sign_b, exp_b, frac_b = bop.unpack_32(b)
 
     # Step 2: Handle denormalized numbers (no implicit 1 if exponent is 0)
-    if compare_bitvectors_gt(exp_a, init_bitvector_zero_exp()):
-        mant_a = [1] + frac_a[:]
-    else:
-        mant_a = frac_a[:]
-
-    if compare_bitvectors_gt(exp_b, init_bitvector_zero_exp()):
-        mant_b = [1] + frac_b[:]
-    else:
-        mant_b = frac_b[:]
+    mant_a = ([1] + frac_a) if exp_a > init_bitvector_zero_exp() else frac_a[:]
+    mant_b = ([1] + frac_b) if exp_b > init_bitvector_zero_exp() else frac_b[:]
 
     # Step 3: Align exponents
-    while compare_bitvectors_gt(exp_b, exp_a):
+    while exp_b > exp_a:
         mant_a = SRL(mant_a, 1)
         exp_a = bop.inc_one(exp_a)
-    while compare_bitvectors_gt(exp_a, exp_b):
+    while exp_a > exp_b:
         mant_b = SRL(mant_b, 1)
         exp_b = bop.inc_one(exp_b)
 
     # Step 4: Add or subtract mantissas depending on signs
+    mant_len = max(len(mant_a), len(mant_b))
+    pad_len = XLEN - mant_len
+    mant_a_padded = [0]*pad_len + mant_a
+    mant_b_padded = [0]*pad_len + mant_b
+
     if sign_a == sign_b:
-        mant_sum, _ = ADD(mant_a, mant_b)
+        mant_sum, _ = ADD(mant_a_padded, mant_b_padded)
         result_sign = sign_a
     else:
-        if compare_bitvectors_gt(mant_a, mant_b):
-            mant_sum, _ = SUB(mant_a, mant_b)
+        if mant_a_padded > mant_b_padded:
+            mant_sum, _ = SUB(mant_a_padded, mant_b_padded)
             result_sign = sign_a
         else:
-            mant_sum, _ = SUB(mant_b, mant_a)
+            mant_sum, _ = SUB(mant_b_padded, mant_a_padded)
             result_sign = sign_b
+    mant_sum = mant_sum[pad_len:]
 
     # Step 5: Normalize mantissa and adjust exponent
     mant_sum, exp_a, overflow, underflow = normalize(mant_sum, exp_a)
@@ -275,107 +322,105 @@ def fadd_32(a, b):
     mant_sum = round_mantissa(mant_sum)
 
     # Step 7: Handle special cases
-    # Overflow → set to Inf
     if overflow:
-        exp_a = init_bitvector_max_exp()
+        exp_a = bop.init_bitvector_max_exp()
         mant_sum = [0]*len(mant_sum)
-
-    # Underflow → set to zero
     if underflow:
         mant_sum = [0]*len(mant_sum)
-        exp_a = init_bitvector_zero_exp()
+        exp_a = bop.init_bitvector_zero_exp()
         result_sign = 0  # +0
 
-    # Step 8: Pack result (drop implicit 1 if normalized)
-    if compare_bitvectors_gt(exp_a, init_bitvector_zero_exp()):
-        result_bits = fr.pack_32([result_sign], exp_a, mant_sum[1:])
+    # Step 8: Pack result
+    if exp_a > bop.init_bitvector_zero_exp():
+        result_bits = bop.pack_32([result_sign], exp_a, mant_sum[1:])
     else:
-        result_bits = fr.pack_32([result_sign], exp_a, mant_sum[:])
+        result_bits = bop.pack_32([result_sign], exp_a, mant_sum[:])
 
     return result_bits, overflow, underflow
 
+
 def fsub_32(a, b):
     # Step 1: Flip the sign of b
-    sign_b, exp_b, frac_b = fr.unpack_32(b)
+    sign_b, exp_b, frac_b = bop.unpack_32(b)
     flipped_sign_b = [XOR(sign_b[0], 1)]  # 0->1, 1->0
-    b_flipped = fr.pack_32(flipped_sign_b, exp_b, frac_b)
+    b_flipped = bop.pack_32(flipped_sign_b, exp_b, frac_b)
 
     # Step 2: Use fadd_32 on a and -b
     result_bits, overflow, underflow = fadd_32(a, b_flipped)
 
     return result_bits, overflow, underflow
 
-def fmul_32(a, b):
-    # Step 1: Unpack operands
-    sign_a, exp_a, frac_a = fr.unpack_32(a)
-    sign_b, exp_b, frac_b = fr.unpack_32(b)
+# def fmul_32(a, b):
+#     # Step 1: Unpack operands
+#     sign_a, exp_a, frac_a = bop.unpack_32(a)
+#     sign_b, exp_b, frac_b = bop.unpack_32(b)
 
-    # Step 2: Determine result sign
-    result_sign = int(sign_a[0] != sign_b[0])
+#     # Step 2: Determine result sign
+#     result_sign = int(sign_a[0] != sign_b[0])
 
-    # Step 3: Handle zero operands early
-    zero_exp = init_bitvector_zero_exp()
-    zero_frac = [0]*len(frac_a)
-    if exp_a == zero_exp and all(bit == 0 for bit in frac_a):
-        return fr.pack_32([result_sign], zero_exp, zero_frac), 0, 0
-    if exp_b == zero_exp and all(bit == 0 for bit in frac_b):
-        return fr.pack_32([result_sign], zero_exp, zero_frac), 0, 0
+#     # Step 3: Handle zero operands early
+#     zero_exp = init_bitvector_zero_exp()
+#     zero_frac = [0]*len(frac_a)
+#     if exp_a == zero_exp and all(bit == 0 for bit in frac_a):
+#         return bop.pack_32([result_sign], zero_exp, zero_frac), 0, 0
+#     if exp_b == zero_exp and all(bit == 0 for bit in frac_b):
+#         return bop.pack_32([result_sign], zero_exp, zero_frac), 0, 0
 
-    # Step 4: Add implicit 1 for normalized numbers
-    if compare_bitvectors_gt(exp_a, zero_exp):
-        mant_a = [1] + frac_a[:]
-    else:
-        mant_a = frac_a[:]
-    if compare_bitvectors_gt(exp_b, zero_exp):
-        mant_b = [1] + frac_b[:]
-    else:
-        mant_b = frac_b[:]
+#     # Step 4: Add implicit 1 for normalized numbers
+#     if compare_bitvectors_gt(exp_a, zero_exp):
+#         mant_a = [1] + frac_a[:]
+#     else:
+#         mant_a = frac_a[:]
+#     if compare_bitvectors_gt(exp_b, zero_exp):
+#         mant_b = [1] + frac_b[:]
+#     else:
+#         mant_b = frac_b[:]
 
-    # Step 5: Multiply mantissas using bitvector MUL
-    mant_product, mul_flags = MUL(mant_a, mant_b)
-    overflow = 0
-    underflow = 0
-    if mul_flags["overflow"] == 1:
-        overflow = 1
+#     # Step 5: Multiply mantissas using bitvector MUL
+#     mant_product, mul_flags = MUL(mant_a, mant_b)
+#     overflow = 0
+#     underflow = 0
+#     if mul_flags["overflow"] == 1:
+#         overflow = 1
 
-    # Step 6: Exponent addition with bias subtraction
-    bias = bop.str_to_bits(ut.encoded_twos_complement(127)["bin"])
-  # bias for single-precision. We need to encode 127 into a bitvector somehow (encode_twos_complement). Should we do this by calling the function from CPU_sim?
-    temp_exp, _ = ADD(exp_a, exp_b)
-    result_exp, _ = SUB(temp_exp, bias)
+#     # Step 6: Exponent addition with bias subtraction
+#     bias = bop.str_to_bits(ut.encoded_twos_complement(127)["bin"])
+#   # bias for single-precision. We need to encode 127 into a bitvector somehow (encode_twos_complement). Should we do this by calling the function from CPU_sim?
+#     temp_exp, _ = ADD(exp_a, exp_b)
+#     result_exp, _ = SUB(temp_exp, bias)
 
-    # Step 7: Normalize mantissa
-    # If MSB of product is 1 (overflow from multiply), shift right
-    if mant_product[0] == 1:
-        mant_product = SRL(mant_product, 1)
-        result_exp = bop.inc_one(result_exp)
-        if compare_bitvectors_gt(result_exp, init_bitvector_max_exp()):
-            overflow = 1
-    # If MSB = 0, shift left until normalized
-    while mant_product[0] == 0:
+#     # Step 7: Normalize mantissa
+#     # If MSB of product is 1 (overflow from multiply), shift right
+#     if mant_product[0] == 1:
+#         mant_product = SRL(mant_product, 1)
+#         result_exp = bop.inc_one(result_exp)
+#         if compare_bitvectors_gt(result_exp, init_bitvector_max_exp()):
+#             overflow = 1
+#     # If MSB = 0, shift left until normalized
+#     while mant_product[0] == 0:
         
-        mant_product = SLL(mant_product, 1)
-        result_exp = bop.dec_one(result_exp)
-        if compare_bitvectors_gt(zero_exp, result_exp) == 1:
-            underflow = 1
-            break
+#         mant_product = SLL(mant_product, 1)
+#         result_exp = bop.dec_one(result_exp)
+#         if compare_bitvectors_gt(zero_exp, result_exp) == 1:
+#             underflow = 1
+#             break
 
-    # Step 8: Round mantissa (approximate round-to-nearest-even)
-    mant_product = round_mantissa(mant_product)
+#     # Step 8: Round mantissa (approximate round-to-nearest-even)
+#     mant_product = round_mantissa(mant_product)
 
-    # Step 9: Handle special cases
-    if overflow:
-        result_exp = init_bitvector_max_exp()
-        mant_product = [0]*len(mant_product)
-    if underflow:
-        result_exp = zero_exp
-        mant_product = [0]*len(mant_product)
-        result_sign = 0  # +0
+#     # Step 9: Handle special cases
+#     if overflow:
+#         result_exp = init_bitvector_max_exp()
+#         mant_product = [0]*len(mant_product)
+#     if underflow:
+#         result_exp = zero_exp
+#         mant_product = [0]*len(mant_product)
+#         result_sign = 0  # +0
 
-    # Step 10: Pack final result
-    if compare_bitvectors_gt(result_exp, zero_exp):
-        result_bits = fr.pack_32([result_sign], result_exp, mant_product[1:])  # drop implicit 1
-    else:
-        result_bits = fr.pack_32([result_sign], result_exp, mant_product[:])   # denormal
+#     # Step 10: Pack final result
+#     if compare_bitvectors_gt(result_exp, zero_exp):
+#         result_bits = fr.pack_32([result_sign], result_exp, mant_product[1:])  # drop implicit 1
+#     else:
+#         result_bits = fr.pack_32([result_sign], result_exp, mant_product[:])   # denormal
 
-    return result_bits, overflow, underflow
+#     return result_bits, overflow, underflow

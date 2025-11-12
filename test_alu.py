@@ -1,29 +1,28 @@
 import arithmetic_logic_unit as alu
-import encoder_decoder_module as code_mod
 import bitops as bop
 import utils as ut
 
 def test_AND():
-    assert alu.AND(0, 0) == 0
-    assert alu.AND(0, 1) == 0
-    assert alu.AND(1, 0) == 0
-    assert alu.AND(1, 1) == 1
+    assert alu.AND([0], [0]) == [0]
+    assert alu.AND([0], [1]) == [0]
+    assert alu.AND([1], [0]) == [0]
+    assert alu.AND([1], [1]) == [1]
 
 def test_OR():
-    assert alu.OR(0, 0) == 0
-    assert alu.OR(0, 1) == 1
-    assert alu.OR(1, 0) == 1
-    assert alu.OR(1, 1) == 1
+    assert alu.OR([0], [0]) == [0]
+    assert alu.OR([0], [1]) == [1]
+    assert alu.OR([1], [0]) == [1]
+    assert alu.OR([1], [1]) == [1]
 
 def test_XOR():
-    assert alu.XOR(0, 0) == 0
-    assert alu.XOR(0, 1) == 1
-    assert alu.XOR(1, 0) == 1
-    assert alu.XOR(1, 1) == 0
+    assert alu.XOR([0], [0]) == [0]
+    assert alu.XOR([0], [1]) == [1]
+    assert alu.XOR([1], [0]) == [1]
+    assert alu.XOR([1], [1]) == [0]
 
 def test_NOT():
-    assert alu.NOT(0) == 1
-    assert alu.NOT(1) == 0
+    assert alu.NOT([0]) == [1]
+    assert alu.NOT([1]) == [0]
 
 def test_twos_complement():
     assert alu.twos_complement([0]*31+[1]) == [1]*32
@@ -85,6 +84,56 @@ def test_ALU():
     # sum_result now contains 11 in 32-bit binary
     # carry indicates overflow (1 if sum > 32 bits)
 
+def test_FPU():
+    print("\n===== FLOATING POINT UNIT TESTS =====")
+
+    # Helper for pretty printing
+    def show_result(op, a_bits, b_bits, result_bits, overflow, underflow):
+        print(f"\n{op} test")
+        print("A =", bop.bits_to_str(a_bits))
+        print("B =", bop.bits_to_str(b_bits))
+        print("Result =", bop.bits_to_str(result_bits))
+        print(f"Overflow={overflow}, Underflow={underflow}")
+
+    # Example float32 test operands in IEEE 754 format (as 32-bit lists)
+    # You can get these from struct.unpack or an online IEEE-754 converter.
+    # 1.5  → 0x3FC00000
+    # 2.25 → 0x40100000
+    # 0.5  → 0x3F000000
+    # -1.5 → 0xBFC00000
+
+    a_bits = bop.str_to_bits("00111111110000000000000000000000")  # 1.5
+    b_bits = bop.str_to_bits("01000000000100000000000000000000")  # 2.25
+    c_bits = bop.str_to_bits("00111111000000000000000000000000")  # 0.5
+    d_bits = bop.str_to_bits("10111111110000000000000000000000")  # -1.5
+
+    # ---- fadd_32 tests ----
+    result_bits, overflow, underflow = alu.fadd_32(a_bits, b_bits)
+    show_result("FADD (1.5 + 2.25)", a_bits, b_bits, result_bits, overflow, underflow)
+
+    result_bits, overflow, underflow = alu.fadd_32(a_bits, d_bits)
+    show_result("FADD (1.5 + -1.5)", a_bits, d_bits, result_bits, overflow, underflow)
+
+    # ---- fsub_32 tests ----
+    result_bits, overflow, underflow = alu.fsub_32(b_bits, a_bits)
+    show_result("FSUB (2.25 - 1.5)", b_bits, a_bits, result_bits, overflow, underflow)
+
+    result_bits, overflow, underflow = alu.fsub_32(a_bits, b_bits)
+    show_result("FSUB (1.5 - 2.25)", a_bits, b_bits, result_bits, overflow, underflow)
+
+    # # ---- fmul_32 tests ----
+    # result_bits, overflow, underflow = alu.fmul_32(a_bits, b_bits)
+    # show_result("FMUL (1.5 * 2.25)", a_bits, b_bits, result_bits, overflow, underflow)
+
+    # result_bits, overflow, underflow = alu.fmul_32(a_bits, c_bits)
+    # show_result("FMUL (1.5 * 0.5)", a_bits, c_bits, result_bits, overflow, underflow)
+
+    # # ---- Special case test: multiply by zero ----
+    # zero_bits = bop.init_bitvector()
+    # result_bits, overflow, underflow = alu.fmul_32(a_bits, zero_bits)
+    # show_result("FMUL (1.5 * 0.0)", a_bits, zero_bits, result_bits, overflow, underflow)
+
+
 def test_code_mod():
     print("Testing 'encoded_twos_complement' with 13 and -13...\n")
     print(ut.encoded_twos_complement(13))
@@ -103,6 +152,7 @@ def run_tests():
     test_NOT()
     print("All logical operator tests passed")
     test_ALU()
+    # test_FPU()
     test_shift()
     test_twos_complement()
     test_code_mod()

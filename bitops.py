@@ -1,4 +1,3 @@
-import cpu_sim as cpu
 import arithmetic_logic_unit as alu
 # file for bit manipulation operations
 XLEN = 32
@@ -41,6 +40,9 @@ def dec_one(bits):
     dec = init_bitvector_one()
     result, _ = alu.SUB(bits, dec)
     return result
+    # Truncate/pad result to original length (handles carry)
+    result = result[-bitlen:]  # take last 'bitlen' bits
+    return result
 # sign-extend bitvector to target length (extends bitvector but keeps sign)
 def sign_extend(bits, target_length):
     current_len = len(bits)
@@ -53,3 +55,12 @@ def zero_extend(bits, target_length):
     if current_len >= target_length:
         return bits[-target_length:]
     return [0] * (target_length - current_len) + bits
+def unpack_32(bits):
+    sign = [bits[0]]       
+    exp = bits[1:9] 
+    frac = bits[9:]
+    return sign, exp, frac
+# inverse of unpack_32
+def pack_32(sign, exp, frac):
+    bits = sign + exp + frac
+    return bits

@@ -1,5 +1,5 @@
 # RISC-V 32-bit CPU Simulator
-Program by Kevin Tran and Zero Tsang
+Program by Kevin Tran and Zero Tsang for Qichao Dong's CPSC 440-02 class.
 
 This project implements a functional, single-cycle simulator for a subset of the RISC-V RV32I instruction set architecture (ISA) using Python.
 
@@ -45,4 +45,4 @@ To run a program, you must provide a list of 32-bit instruction hex strings to t
 **Example Program Flow:**
 
 ## AI Usage
-ChatGPT and Gemini were used throughout various parts of this program for generative and learning purposes. These tools allowed the team to better undestand not only how exactly Risc-V architecture works and how to best implement it, but also coding practices and methods to achieve certain goals in the program and accomplish certain tasks. However, the natural consequence is that AI programming can likely be detected throughout the program, but the core concepts, ideas, and fine details were derived from the team in order to achieve the assignment objective.
+ChatGPT and Gemini were used throughout various parts of this program for generative and learning purposes. These tools allowed the team to better understand not only how exactly Risc-V architecture works and how to best implement it, but also coding practices and methods to achieve certain goals in the program and accomplish certain tasks. However, the natural consequence is that AI programming can likely be detected throughout the program, but the core concepts, ideas, and fine details were derived from the team in order to achieve the assignment objective.

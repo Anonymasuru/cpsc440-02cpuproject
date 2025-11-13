@@ -18,10 +18,6 @@ def bits_to_hex(bits):
         (1,1,0,0): 'C', (1,1,0,1): 'D', (1,1,1,0): 'E', (1,1,1,1): 'F'
     }
     return ''.join(nibble_to_hex[tuple(bits[i:i+4])] for i in range(0, len(bits), 4))
-# stub. Might be necessary, idk yet
-def hex_to_bits(hexstr):
-    return hexstr
-    
 def init_bitvector():
     bitvector = [0 for _ in range(XLEN)] 
     return bitvector
@@ -39,9 +35,6 @@ def inc_one(bits):
 def dec_one(bits):
     dec = init_bitvector_one()
     result, _ = alu.SUB(bits, dec)
-    return result
-    # Truncate/pad result to original length (handles carry)
-    result = result[-bitlen:]  # take last 'bitlen' bits
     return result
 # sign-extend bitvector to target length (extends bitvector but keeps sign)
 def sign_extend(bits, target_length):

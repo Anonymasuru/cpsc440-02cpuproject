@@ -1,5 +1,3 @@
-import f_register as fr
-import utils as ut
 import bitops as bop
 XLEN = 32
 
@@ -74,7 +72,6 @@ def SRA(rs1, n):
 #======
 #ADDERS
 #======
-
 def half_adder(a, b):
     sum_bit = 1 if a != b else 0      # XOR for single bits
     carry   = 1 if a == 1 and b == 1 else 0  # AND for single bits
@@ -89,21 +86,6 @@ def full_adder(a, b, carry_in):
 #==============
 #BITVECTOR MATH
 #==============
-
-# def ADD(rs1, rs2):
-#     result = bop.init_bitvector()
-#     carry = 0
-#     for i in range(31, -1, -1): # In the event we ever switch off of 32bit, this needs to be adjusted.
-#         sum_bit, carry = full_adder(rs1[i], rs2[i], carry)
-#         result[i] = sum_bit
-#     # Flag checks
-#     N = result[0]                                                 # Negative flag
-#     Z = 0 if any(result) else 1                                   # Zero flag
-#     C = carry                                                     # Carry out of MSB
-#     V = int(rs1[0] == rs2[0] and result[0] != rs1[0])             # Overflow flag
-
-#     return result[-XLEN:], {"N": N, "Z": Z, "C": C, "V": V}
-
 def ADD(rs1, rs2):
     if len(rs1) != len(rs2):
         raise ValueError("Bitvectors must have the same length")
@@ -125,7 +107,6 @@ def ADD(rs1, rs2):
 
     return result, {"N": N, "Z": Z, "C": C, "V": V}
 
-
 def SUB(rs1, rs2):
     neg_rs2 = twos_complement(rs2)
     result, flags = ADD(rs1, neg_rs2)
@@ -133,29 +114,6 @@ def SUB(rs1, rs2):
     # flags['V'] = AND(XOR(rs1[0], rs2[0]), XOR(result[0], rs1[0]))
     flags['V'] = int(rs1[0] != rs2[0] and result[0] != rs1[0])
     return result[-XLEN:], flags
-
-def SUB_unsigned(a_bits, b_bits, bitlen):
-    neg_b = twos_complement(b_bits)  # produce same-width negation
-    result, carry = ADD(a_bits, neg_b, bitlen)
-    # In unsigned subtraction, carry=0 means borrow occurred
-    borrow = 0 if carry else 1
-    return result, borrow
-
-# def SUB_unsigned(a_bits, b_bits, bitlen):
-#     result = bop.init_bitvector(bitlen)
-#     borrow = 0
-
-#     for i in range(bitlen - 1, -1, -1):
-#         a_bit = a_bits[i]
-#         b_bit = b_bits[i]
-
-#         # Subtract with borrow: diff = a - b - borrow
-#         diff_bit = a_bit ^ b_bit ^ borrow
-#         borrow = (not a_bit and (b_bit or borrow)) or (b_bit and borrow)
-#         result[i] = int(diff_bit)
-
-#     return result, int(borrow)
-
 
 #===========
 #MULTIPLIERS
@@ -220,7 +178,6 @@ def DIV(rs1, rs2):
     if neg_dividend != neg_divisor:
         quotient = twos_complement(quotient)
 
-
     # Step 5: Apply remainder sign (same as dividend)
     if neg_dividend == 1:
         remainder = twos_complement(remainder)
@@ -262,7 +219,6 @@ def normalize(mant, exp):
             break
 
     return mant, exp, overflow, underflow
-
 
 def round_mantissa(mant):
     fraction_len = 23
@@ -338,7 +294,6 @@ def fadd_32(a, b):
 
     return result_bits, overflow, underflow
 
-
 def fsub_32(a, b):
     # Step 1: Flip the sign of b
     sign_b, exp_b, frac_b = bop.unpack_32(b)
@@ -350,6 +305,7 @@ def fsub_32(a, b):
 
     return result_bits, overflow, underflow
 
+# Non-functional. Not enough time to complete.
 # def fmul_32(a, b):
 #     # Step 1: Unpack operands
 #     sign_a, exp_a, frac_a = bop.unpack_32(a)

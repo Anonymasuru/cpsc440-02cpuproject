@@ -1,5 +1,11 @@
 # RISC-V 32-bit CPU Simulator
-Program by Kevin Tran and Zero Tsang for Qichao Dong's CPSC 440-02 class.
+Program by:
+
+Kevin Tran - Anonymasuru - anony@csu.fullerton.edu
+
+Zero Tsang - Crown-zero - ztsang@csu.fullerton.edu
+
+for Qichao Dong's CPSC 440-02 class.
 
 This project implements a functional, single-cycle simulator for a subset of the RISC-V RV32I instruction set architecture (ISA) using Python.
 
